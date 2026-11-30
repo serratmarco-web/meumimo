@@ -69,27 +69,37 @@ window.MMAnexos = (function () {
   /* o = { petId, itemId, title, back } */
   function show(o) {
     const { esc, I } = ctx;
-    const list = (o.itemId ? ofItem(o.itemId) : ofPet(o.petId)).sort((a, b) => b.id.localeCompare(a.id));
-    const s = ctx.sheet(`<h3>Anexos</h3><p class="hint">${esc(o.title)}</p>
+    const every = (o.itemId ? ofItem(o.itemId) : ofPet(o.petId)).sort((a, b) => b.id.localeCompare(a.id));
+    const used = KINDS.filter(k => every.some(f => f.kind === k));
+    const filter = used.includes(o.filter) ? o.filter : '';
+    const list = filter ? every.filter(f => f.kind === filter) : every;
+    const s = ctx.sheet(`<h3>${esc(o.heading || 'Anexos')}</h3><p class="hint">${esc(o.title)}</p>
       <label class="field"><span>Tipo do documento</span><select id="axKind">${KINDS.map(k => `<option ${k === (o.kind || 'Receita') ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
-      <div class="foot ax-add"><button type="button" class="btn soft" id="axCamBtn">Tirar foto</button><button type="button" class="btn primary" id="axFileBtn">${I.plus} Arquivo</button></div>
+      <div class="ax-add"><button type="button" class="ax-opt" id="axCamBtn">${I.camera}<b>Tirar foto</b><small>Usar a câmera</small></button><button type="button" class="ax-opt" id="axFileBtn">${I.file}<b>Escolher arquivo</b><small>Foto ou PDF já salvo</small></button></div>
+      <p class="xnote">${o.itemId ? 'Ficará ligado a este registro e aparecerá nos documentos do pet.' : 'Ficará nos documentos do pet.'} ${ctx.demo ? 'Nesta demonstração, não guarde documentos reais.' : 'Guardado só neste aparelho; entra no backup completo. Máximo de 10 MB.'}</p>
+      ${o.saved ? `<p class="status-box" role="status">✓ ${esc(o.saved)}</p>` : ''}
       <input type="file" id="axCam" accept="image/*" capture="environment" hidden>
       <input type="file" id="axFile" accept="image/*,application/pdf" multiple hidden>
+      ${used.length > 1 ? `<div class="ax-filter" role="group" aria-label="Filtrar por tipo">${[''].concat(used).map(k => `<button type="button" class="${k === filter ? 'on' : ''}" data-filter="${esc(k)}" aria-pressed="${k === filter}">${k || 'Todos'} (${k ? every.filter(f => f.kind === k).length : every.length})</button>`).join('')}</div>` : ''}
       ${list.length ? `<div class="olist">${list.map(f => `<button type="button" class="orow" data-ax="${esc(f.id)}"><span class="oi">${I.clip}</span><span class="grow">${esc(f.kind)}<small class="ax-sub">${esc(f.name)} · ${ctx.fshort(f.date)} · ${fsize(f.size)}</small>${!o.itemId && f.itemId && ctx.itemLabel(f.itemId) ? `<small class="ax-sub">${esc(ctx.itemLabel(f.itemId))}</small>` : ''}</span>${I.chev}</button>`).join('')}</div>` : '<p class="hint ax-empty">Nenhum anexo ainda.</p>'}
-      <button type="button" class="btn soft block ax-back" id="axBack">Voltar</button>`);
+      <button type="button" class="btn soft block ax-back" id="axBack">${o.backLabel || 'Voltar'}</button>`);
     const q = sel => s.querySelector(sel);
+    s.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => show(Object.assign({}, o, { filter: b.dataset.filter, kind: q('#axKind').value }))));
     q('#axCamBtn').addEventListener('click', () => q('#axCam').click());
     q('#axFileBtn').addEventListener('click', () => q('#axFile').click());
     q('#axBack').addEventListener('click', o.back);
     s.querySelectorAll('input[type=file]').forEach(inp => inp.addEventListener('change', async () => {
-      const kind = q('#axKind').value; let n = 0;
-      try { for (const f of Array.from(inp.files)) if (await add(f, o.petId, o.itemId, kind)) n++; }
-      catch (e) { ctx.toast('Não foi possível salvar o anexo.'); }
+      const kind = q('#axKind').value, chosen = Array.from(inp.files); let n = 0, failed = false;
+      try { for (const f of chosen) if (await add(f, o.petId, o.itemId, kind)) n++; }
+      catch (e) { failed = true; }
       ctx.onChange();
-      if (s.isConnected) show(Object.assign({}, o, { kind }));
-      if (n) ctx.toast(n === 1 ? 'Anexo salvo.' : n + ' anexos salvos.');
+      const total = chosen.length;
+      // O resumo só conta o que foi gravado de fato, e informa o que ficou de fora.
+      const saved = !n ? '' : n === total ? (n === 1 ? 'Anexo salvo.' : n + ' anexos salvos.') : `${n} de ${total} anexos salvos. Confira os que faltaram.`;
+      if (s.isConnected) show(Object.assign({}, o, { kind, filter: '', saved }));
+      if (saved) ctx.toast(saved); else if (failed) ctx.toast('Não foi possível salvar o anexo.');
     }));
-    s.querySelectorAll('[data-ax]').forEach(b => b.addEventListener('click', () => detail(b.dataset.ax, o)));
+    s.querySelectorAll('[data-ax]').forEach(b => b.addEventListener('click', () => detail(b.dataset.ax, Object.assign({}, o, { saved: '', filter, kind: q('#axKind').value }))));
   }
 
   async function detail(id, o) {
@@ -115,7 +125,11 @@ window.MMAnexos = (function () {
     q('#axDel').addEventListener('click', async () => {
       if (!armed) { armed = true; q('#axDel span').textContent = 'Toque de novo para confirmar'; return; }
       try { await run('readwrite', st => { st.delete(id); }); await reload(); } catch (e) { ctx.toast('Não foi possível excluir.'); return; }
-      ctx.onChange(); show(o); ctx.toast('Anexo excluído.');
+      ctx.onChange(); show(o);
+      ctx.toast('Anexo excluído.', async () => {
+        try { await run('readwrite', st => { st.put(r); }); await reload(); } catch (e) { ctx.toast('Não foi possível restaurar.'); return; }
+        ctx.onChange(); const h = document.querySelector('.scrim h3'); if (h && h.textContent === (o.heading || 'Anexos')) show(o); ctx.toast('Anexo restaurado.');
+      });
     });
   }
 

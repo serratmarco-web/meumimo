@@ -12,16 +12,38 @@ Todos os caminhos são relativos, então funciona em subpasta do github.io.
 ## Atualizando
 Ao mudar arquivos, aumente a versão em `sw.js` (`const V = 'meupet-v2'`) para o app instalado pegar a novidade.
 
+## Telas
+- **Agenda:** próxima marcação, lista, histórico e botão Nova na barra de baixo, em todas as áreas. Clubinho e backup só aparecem quando pedem atenção.
+- **Saúde:** vacinas, documentos, remédios, peso e ficha para o veterinário.
+- **Mais:** Clubinho, gastos, contatos, perfil, novo pet, ajustes e backup.
+- Formulários pedem confirmação antes de descartar. O botão Voltar do Android volta ou fecha a tela interna.
+
+## Salvamento e backup
+- Se o aparelho não conseguir gravar, um aviso fixo aparece e nenhuma mensagem de sucesso é mostrada.
+- O backup só conta como feito quando você confirma que o arquivo está salvo. Backup sem anexos não conta.
+- Antes de importar, dá para gerar um backup dos dados atuais.
+
+## Troca de pet
+- Toque no nome, no topo, para escolher um pet ou "Todos".
+- As observações do pet aparecem em Saúde, no perfil e nos detalhes de cada marcação.
+
 ## Dados
 - Clubinho: toque no card 👑 para informar plano, mensalidade, usos por mês e data da assinatura; marque cada mensalidade como paga.
 - Perfil → **Exportar backup** gera um `.json`; **Importar** restaura em outro aparelho.
 - Carteirinha de vacinação (por pet): vacina, aplicação, próximo reforço, clínica, lote e anexos. Avisa reforço atrasado ou nos próximos 30 dias, e entra no backup.
-- Anexos (fotos e PDFs, até 10 MB cada): no perfil do pet ou em uma marcação. Ficam no aparelho (IndexedDB), não vão para o GitHub.
+- Anexos (fotos e PDFs, até 10 MB cada): no cartão **Receitas e documentos** da tela principal (com filtro por tipo) ou em uma marcação (⋮ → **Receitas e anexos**, ou toque no clipe). Ficam no aparelho (IndexedDB), não vão para o GitHub.
 - O backup `.json` inclui os anexos. Importar um backup com anexos substitui os atuais; um backup antigo, sem anexos, mantém os atuais.
 - Excluir uma marcação mantém os anexos no perfil do pet. Remover o pet apaga os anexos dele.
 - Limpar os dados do site apaga tudo. Faça backup de vez em quando.
 - Lembrete de backup: aparece se nunca exportou ou após 30 dias. **Depois** adia por 7 dias.
 - Importar um backup pede confirmação e recusa arquivos com identificadores ou datas inválidos.
 - Ao excluir uma marcação, há 7 segundos para **Desfazer**.
-- Na primeira abertura do dia em que houver pendência, um alerta mostra marcações (atrasadas, hoje e amanhã), reforços (atrasados e em até 30 dias) e mensalidades do mês atual e anterior (atrasadas ou a vencer em até 3 dias).
+- A Agenda mostra um aviso único, de todos os pets, com reforços (atrasados e em até 30 dias), mensalidades (atrasadas ou a vencer em até 3 dias) e marcações atrasadas, de hoje e de amanhã que não estejam na lista exibida. Com mais de um item, o toque abre a lista "Avisos". Não há mais pop-up na abertura.
+- **Gastos:** soma marcações concluídas, Táxi Dog e mensalidades pagas, no mês de referência. Em marcações do Clubinho o valor não soma (vale a mensalidade). Mensalidades pagas antes da v18 usam o valor atual do plano.
+- **Busca:** no Histórico, por tipo, local, observação ou data.
+- **Repetição:** 2, 3, 6 meses e 1 ano seguem o calendário; as demais contam dias.
+- **Remédios:** exporte os lembretes para o calendário. Alterar no app não muda o que já foi salvo lá.
+- **Peso:** um registro por dia, com gráfico. Mudar o peso no perfil cria o registro do dia.
+- **Ficha vet:** PDF gerado no próprio aparelho.
+- **Contatos:** ligar ou abrir o WhatsApp (sem "+", números com DDD recebem o 55).
 - Cada aparelho/navegador tem seus próprios dados.
