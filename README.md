@@ -13,7 +13,7 @@ Todos os caminhos são relativos, então funciona em subpasta do github.io.
 Ao mudar arquivos, aumente a versão em `sw.js` (`const V = 'meupet-v2'`) para o app instalado pegar a novidade.
 
 ## Telas
-- **Agenda:** próxima marcação, lista, histórico e botão Nova na barra de baixo, em todas as áreas. Clubinho e backup só aparecem quando pedem atenção.
+- **Agenda:** bloco no topo, próxima marcação, lista, histórico e botão Nova na barra de baixo, em todas as áreas. O bloco do topo é um acordeão (começa fechado) com atrasos, aviso, remédios do dia e Clubinho do pet selecionado; com um item só, ele aparece direto. Cada atraso tem ícones para **Concluir** e **Reagendar**, e **Reagendar** também está nas opções da marcação. No histórico há **Agendar de novo**. Em "Todos", o Clubinho só aparece no aviso quando pede atenção. O backup só aparece quando pede atenção.
 - **Saúde:** vacinas, documentos, remédios, peso e ficha para o veterinário.
 - **Mais:** Clubinho, gastos, contatos, perfil, novo pet, ajustes e backup.
 - Formulários pedem confirmação antes de descartar. O botão Voltar do Android volta ou fecha a tela interna.

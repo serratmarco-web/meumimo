@@ -418,3 +418,43 @@ h1, h2, h3, h4 { font-weight: 500; }
 /* v31: a folga do fim da página vale só a altura da barra de baixo (sobrava a do antigo botão
    flutuante). Assim a tela só rola quando há conteúdo escondido atrás da barra. */
 body { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+
+/* v33: acordeão no topo da Agenda e "Agendar de novo" no histórico. */
+.item .acts { grid-column: 1 / -1; display: flex; }
+.item .acts .btn { flex: 1; min-height: 44px; }
+#app .item .acts .btn svg { width: 18px; height: 18px; flex: none; }
+.today { margin-bottom: 10px; background: var(--card); border-radius: 16px; box-shadow: var(--sh); overflow: hidden; }
+[data-theme="dark"] .today { box-shadow: inset 0 0 0 1px #1f1f1f; }
+.mini { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 6px 12px; border: 0; background: none; color: var(--text); text-align: left; }
+.mini + .mini { border-top: 1px solid var(--line); }
+.mini .grow { flex: 1; min-width: 0; }
+.mini b, .mini small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mini b { font-size: 14px; font-weight: 500; }
+.mini small { font-size: 13px; color: var(--muted); }
+.mini > svg { width: 18px; height: 18px; flex: none; color: var(--muted); }
+.mini-ic { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 11px; background: color-mix(in srgb, var(--g600) 11%, var(--card)); color: var(--g600); }
+.mini-ic svg { width: 18px; height: 18px; }
+.m-club .mini-ic { background: var(--warn-bg); color: #855500; }
+[data-theme="dark"] .m-club .mini-ic { color: #f0b765; }
+.m-alert:is(.late, .hoje)::before { content: ''; position: absolute; left: 0; top: 12px; bottom: 12px; width: 4px; border-radius: 0 4px 4px 0; background: var(--bad); }
+.m-alert.hoje::before { background: var(--warn); }
+.m-alert.late:not(.many) small, .mini .pend-late { color: var(--bad); }
+.m-alert.hoje:not(.many) small { color: #855500; }
+[data-theme="dark"] .m-alert.hoje:not(.many) small { color: #f0b765; }
+.mini .t-late { color: var(--bad); font-weight: 500; }
+.mini .t-ok { color: var(--g600); }
+.today-head > svg { transition: transform .2s; transform: rotate(90deg); }
+.today-head[aria-expanded="true"] > svg { transform: rotate(-90deg); }
+.today-head small { white-space: normal; }
+#todayBody > .mini { border-top: 1px solid var(--line); }
+.mini:focus-visible, .mini-main:focus-visible { outline-offset: -3px; }
+.today-head.has-late::before, .m-late::before { content: ''; position: absolute; left: 0; top: 12px; bottom: 12px; width: 4px; border-radius: 0 4px 4px 0; background: var(--bad); }
+.m-late { gap: 8px; }
+.mini-main { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; color: var(--text); text-align: left; }
+.mini-main .tile { flex: none; width: 32px; height: 32px; border-radius: 11px; }
+.m-late small { color: var(--bad); }
+.mini-btn { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border: 0; border-radius: 14px; background: color-mix(in srgb, var(--g600) 11%, var(--card)); color: var(--g900); }
+.mini-btn.main { background: #3B7255; color: #fff; }
+[data-theme="dark"] .mini-btn { background: #181818; color: #cfe6d8; }
+[data-theme="dark"] .mini-btn.main { background: #26382f; color: #9bd6b3; box-shadow: inset 0 0 0 1px #35503f; }
+#app .mini-btn svg { width: 20px; height: 20px; }

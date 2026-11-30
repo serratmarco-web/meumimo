@@ -179,14 +179,65 @@
     sheet(`<h3>Escolher pet</h3><div class="olist">${row('choose', 'all', I.cal, 'Todos', allView())}${db.pets.map(q => row('choose', q.id, q.photo ? `<img src="${q.photo}" alt="">` : I.paw, esc(q.name || 'Pet'), !allView() && db.active === q.id, 'pa2')).join('')}${row('addpet', '', I.plus, 'Adicionar pet', false)}</div><button type="button" class="btn soft block ax-back" data-act="close">Fechar</button>`);
   }
   function agendaView() {
-    const up = upcoming(), next = up.find(a => diff(a.date, today()) >= 0) || up[0], list = tab === 'prox' ? up : history();
+    const up = upcoming(), late = up.filter(a => diff(a.date, today()) < 0), ahead = up.filter(a => diff(a.date, today()) >= 0), next = ahead[0], hist = history();
+    let body;
+    if (tab !== 'prox') body = listHtml(hist);
+    else if (!up.length) body = listHtml(up);
+    else body = ahead.length > 1 ? grouped(ahead.slice(1)) : `<p class="hint ax-empty">${next ? 'Nenhuma outra marcação.' : 'Nenhuma marcação futura.'}</p>`;
     return `${deferred ? `<div class="install">${I.down}<span>Instale o app na tela inicial</span><button data-act="install">Instalar</button></div>` : ''}
-      ${hero(next)}
-      ${pendDue()}
-      <div class="tabs" role="tablist"><button role="tab" class="${tab === 'prox' ? 'on' : ''}" data-tab="prox" aria-selected="${tab === 'prox'}">Próximas (${up.length})</button><button role="tab" class="${tab === 'hist' ? 'on' : ''}" data-tab="hist" aria-selected="${tab === 'hist'}">Histórico (${history().length})</button></div>
-      ${tab === 'hist' && list.length ? `<input type="search" id="search" class="search" value="${esc(query)}" placeholder="Buscar por tipo, local ou observação" aria-label="Buscar no histórico" autocomplete="off">` : ''}
-      <div class="list">${tab === 'prox' && next ? (up.length > 1 ? grouped(up.filter(a => a !== next)) : '<p class="hint ax-empty">Nenhuma outra marcação.</p>') : listHtml(list)}</div>
+      ${todayBlock(late)}
+      ${next || !late.length ? hero(next) : ''}
+      <div class="tabs" role="tablist"><button role="tab" class="${tab === 'prox' ? 'on' : ''}" data-tab="prox" aria-selected="${tab === 'prox'}">Próximas (${up.length})</button><button role="tab" class="${tab === 'hist' ? 'on' : ''}" data-tab="hist" aria-selected="${tab === 'hist'}">Histórico (${hist.length})</button></div>
+      ${tab === 'hist' && hist.length ? `<input type="search" id="search" class="search" value="${esc(query)}" placeholder="Buscar por tipo, local ou observação" aria-label="Buscar no histórico" autocomplete="off">` : ''}
+      <div class="list">${body}</div>
       ${backupNote()}`;
+  }
+  /* Remédio do dia: dentro do período e no dia certo da frequência, contada a partir do início. */
+  const medsToday = p => p.meds.filter(m => m.start <= today() && (!m.end || m.end >= today()) && diff(today(), m.start) % (m.every || 1) === 0);
+  const miniRow = (attrs, ic, title, sub, cls = '') => `<button type="button" class="mini ${cls}" ${attrs}><span class="mini-ic">${ic}</span><span class="grow"><b>${title}</b><small>${sub}</small></span>${I.chev}</button>`;
+  /* Linha de atraso: o texto abre as opções; os ícones concluem ou reagendam. */
+  function lateRow(a) {
+    const who = allView() ? ' · ' + esc(petById(a.petId).name || 'Pet') : '', name = `${esc(a.type)} de ${fshort(a.date).slice(0, 5)}`;
+    return `<div class="mini m-late"><button type="button" class="mini-main" data-act="open" data-id="${a.id}">${tile(a.type)}<span class="grow"><b>${esc(a.type)}</b><small>${when(a)[1]}${who}</small></span></button><button type="button" class="mini-btn main" data-act="done" data-id="${a.id}" aria-label="Concluir ${name}" title="Concluir">${I.check}</button><button type="button" class="mini-btn" data-act="resched" data-id="${a.id}" aria-label="Reagendar ${name}" title="Reagendar">${I.cal}</button></div>`;
+  }
+  /* Acordeão do topo: começa fechado e continua aberto enquanto a pessoa resolve os itens. */
+  let todayOpen = false;
+  const plural = (n, one, many) => `${n}\u00a0${n === 1 ? one : many}`;
+  /* Atrasos e avisos do topo. Com um item só, ele aparece direto. */
+  function todayBlock(late) {
+    const alert = pendDue(), meds = medsRow(), club = clubRow(), rows = late.map(lateRow).concat([alert, meds, club].filter(Boolean));
+    if (!rows.length) return '';
+    if (rows.length === 1) return `<div class="today">${rows[0]}</div>`;
+    // Resumo do cabeçalho: o que está em atraso vem primeiro, em vermelho.
+    const red = [], rest = [];
+    if (late.length) red.push(plural(late.length, 'atraso', 'atrasos'));
+    if (alert) { const l = agendaPending(); (l.some(x => x.tone === 'late') ? red : rest).push(plural(l.length, 'aviso', 'avisos')); }
+    if (club) { const tone = clubStatus(cur())[0]; if (tone === 'late') red.push('Clubinho em atraso'); else rest.push('Clubinho'); }
+    if (meds) rest.push(plural(medPets().reduce((n, p) => n + medsToday(p).length, 0), 'remédio', 'remédios'));
+    const text = [red.length ? `<span class="pend-late">${red.join(' · ')}</span>` : '', ...rest].filter(Boolean).join(' · ');
+    return `<div class="today"><button type="button" class="mini today-head ${red.length && !todayOpen ? 'has-late' : ''}" data-act="today" aria-expanded="${todayOpen}" aria-controls="todayBody"><span class="mini-ic">${I.bell}</span><span class="grow"><b>Hoje · ${rows.length} itens</b><small>${text}</small></span>${I.chev}</button><div id="todayBody" ${todayOpen ? '' : 'hidden'}>${rows.join('')}</div></div>`;
+  }
+  const medPets = () => (allView() ? db.pets : [cur()]).filter(p => medsToday(p).length);
+  const medsText = p => medsToday(p).map(m => [m.name, (m.times || []).slice().sort().join(', ')].filter(Boolean).join(' ')).join(' · ');
+  function medsRow() {
+    const l = medPets(); if (!l.length) return '';
+    const text = l.map(p => (allView() ? (p.name || 'Pet') + ': ' : '') + medsText(p)).join(' | ');
+    return miniRow(`data-act="todaymeds" data-id="${l.length === 1 ? l[0].id : ''}"`, I.pill, 'Remédios de hoje', esc(text), 'm-meds');
+  }
+  function medPetList() {
+    sheet(`<h3>Remédios de hoje</h3><div class="olist">${medPets().map(p => `<button type="button" class="orow" data-act="todaymeds" data-id="${p.id}"><span class="oi">${I.pill}</span><span class="grow">${esc(p.name || 'Pet')}<small class="ax-sub">${esc(medsText(p))}</small></span>${I.chev}</button>`).join('')}</div><button type="button" class="btn soft block ax-back" data-act="close">Fechar</button>`);
+  }
+  /* Mesma situação do card do Clubinho: atraso de qualquer mês tem prioridade sobre o mês atual. */
+  function clubStatus(p) {
+    const c = p.club, m = ym(today()), st = payState(m, p), late = clubLate(p);
+    return !c.since ? ['pend', 'Falta a data da assinatura'] : late.length > 1 ? ['late', `${late.length} mensalidades em atraso`] : late.length ? ['late', `Mensalidade de ${mlabel(late[0]).toLowerCase()} em atraso`] : st[0] === 'ok' ? ['ok', 'Pagamentos em dia'] : ['pend', st[1]];
+  }
+  /* Só com um pet na tela; em "Todos", as mensalidades que pedem atenção continuam no aviso. */
+  const clubShown = () => !allView() && cur().club.active;
+  function clubRow() {
+    if (!clubShown()) return '';
+    const p = cur(), lim = Number(p.club.limit) || 0, n = clubUse(ym(today()), p).length, [tone, status] = clubStatus(p);
+    return miniRow('data-act="club"', I.crown, `${esc(p.club.plan || 'Clubinho')} · ${n}${lim ? ' de ' + lim : ''} ${(lim || n) === 1 ? 'uso' : 'usos'} no mês`, `<span class="t-${tone}">${status}</span>`, 'm-club');
   }
   /* Mensalidades que pedem atenção, em todos os meses listados: um item só por pet. */
   const clubLate = p => p.club.active && p.club.since ? clubMonths(p).filter(m => payState(m, p)[0] === 'late').reverse() : [];
@@ -209,15 +260,16 @@
   /* Aviso único da Agenda. Vale para todos os pets; só ficam de fora as marcações
      que já aparecem na lista (as do pet selecionado, ou todas em "Todos"). */
   const pending = () => alerts().filter(x => !(x.to.startsWith('item:') && (allView() || x.p.id === db.active)));
+  const agendaPending = () => pending().filter(x => !(x.to === 'club:' && clubShown() && x.p.id === cur().id));
   const petNames = l => { const n = [...new Set(l.map(x => x.p.name || 'Pet'))]; return n.length > 2 ? n.length + ' pets' : n.join(' e '); };
   function pendDue() {
-    const l = pending(); if (!l.length) return '';
+    const l = agendaPending(); if (!l.length) return '';
     const late = l.filter(x => x.tone === 'late').length, one = l.length === 1 && l[0], many = db.pets.length > 1;
     const other = one && many && (allView() || one.p.id !== db.active);
     const title = one ? esc(one.title) + (other ? ' · ' + esc(one.p.name || 'Pet') : '') : l.length + ' avisos';
     const text = one ? esc(one.text) : (late ? '<span class="pend-late">Há atraso</span>' : 'Nos próximos dias') + (many ? ' · ' + esc(petNames(l)) : '');
     const act = one ? `data-act="goto" data-id="${one.p.id}:${esc(one.to)}"` : 'data-act="alerts"';
-    return `<button type="button" class="vac-card due ${late ? 'late' : 'hoje'} ${one ? '' : 'many'}" ${act}><span class="tile c5 big">${one ? one.ic : I.bell}</span><span class="grow"><b>${title}</b><small>${text}</small></span>${I.chev}</button>`;
+    return miniRow(act, one ? one.ic : I.bell, title, text, `m-alert ${late ? 'late' : 'hoje'} ${one ? '' : 'many'}`);
   }
   const activeMeds = p => p.meds.filter(m => m.start <= today() && (!m.end || m.end >= today())).length;
   function healthView() {
@@ -242,9 +294,8 @@
   function clubCard() {
     const c = cur().club;
     if (!c.active) return `<button class="club off" data-act="club"><span class="cr">${I.crown}</span><span class="grow"><b>Clubinho</b><small>Seu pet é assinante? Toque para configurar.</small></span>${I.plus}</button>`;
-    const m = ym(today()), use = clubUse(m), lim = Number(c.limit) || 0, st = payState(m), late = clubLate(cur());
-    // Uma única situação no card: atraso (qualquer mês) tem prioridade sobre o mês atual.
-    const [tone, status] = !c.since ? ['pend', 'Falta a data da assinatura'] : late.length > 1 ? ['late', `${late.length} mensalidades em atraso`] : late.length ? ['late', `Mensalidade de ${mlabel(late[0]).toLowerCase()} em atraso`] : st[0] === 'ok' ? ['ok', 'Pagamentos em dia'] : ['pend', st[1]];
+    const m = ym(today()), use = clubUse(m), lim = Number(c.limit) || 0;
+    const [tone, status] = clubStatus(cur());
     const month = mlabel(m).split(' ')[0].toLowerCase();
     return `<button class="club" data-act="club"><span class="club-top"><span class="cr">${I.crown}</span><span class="grow"><b>${esc(c.plan || 'Clubinho')}</b><span class="club-st t-${tone}">${status}</span></span></span>
       <span class="club-mid"><span>Usos em ${month}</span><b>${use.length}${lim ? ' de ' + lim : ''}</b></span>${lim && lim <= 12 ? `<span class="dots" aria-hidden="true">${Array.from({ length: Math.max(lim, use.length) }, (_, k) => `<i class="${k < use.length ? 'on' : ''} ${k >= lim ? 'over' : ''}"></i>`).join('')}</span>` : lim ? `<span class="bar"><i style="width:${Math.min(100, use.length / lim * 100)}%"></i></span>` : ''}${lim && use.length > lim ? `<small class="rest">${use.length - lim} acima do plano</small>` : ''}
@@ -329,7 +380,7 @@
     return out.sort((a, b) => a.rank - b.rank);
   }
   function alertList() {
-    const l = pending();
+    const l = agendaPending();
     sheet(`<h3>Avisos</h3><p class="hint">Atrasados e próximos</p><div class="olist">${l.map(x => `<button type="button" class="orow" data-act="goto" data-id="${x.p.id}:${esc(x.to)}"><span class="oi">${x.ic}</span><span class="grow">${esc(x.title)}<small class="ax-sub">${esc(x.p.name || 'Pet')}</small><small class="ax-sub v-${x.tone}">${esc(x.text)}</small></span>${I.chev}</button>`).join('')}</div><button type="button" class="btn soft block ax-back" data-act="close">Fechar</button>`);
   }
   function grouped(list) {
@@ -339,11 +390,11 @@
   function hero(a) {
     if (!a) return `<section class="hero empty"><div class="big">${I.paw}</div><h2>Tudo tranquilo</h2><p>Nenhuma marcação para ${allView() ? 'os pets' : esc(cur().name || 'o pet')}.<br>Toque em <b>Nova</b> para criar uma.</p></section>`;
     const n = diff(a.date, today()), d = parse(a.date);
-    const cnt = n < 0 ? 'Atrasada' : n === 0 ? 'É hoje!' : n === 1 ? 'Amanhã' : `Em ${n} dias`;
+    const cnt = n === 0 ? 'É hoje!' : n === 1 ? 'Amanhã' : `Em ${n} dias`;
     return `<section class="hero" data-act="open" data-id="${a.id}" role="button" tabindex="0" aria-label="Próxima marcação: ${esc(a.type)}">
       <div class="h-date"><span>${WD[d.getDay()]}</span><b>${d.getDate()}</b><span>${MO[d.getMonth()]}</span></div>
       <div class="h-body"><small>Próxima marcação${allView() ? ' · ' + esc(petById(a.petId).name) : ''}</small><h2>${esc(a.type)}</h2>
-        <div class="when">${a.time ? `<span>${I.clock}${a.time}</span>` : ''}${a.place ? `<span>${I.pin}${esc(a.place)}</span>` : ''}${[a.taxi && `<span>${I.truck}Táxi Dog</span>`, a.club && `<span>${I.crown}Clubinho${clubPos(a)}</span>`, a.price && `<span>${esc(money(a.price))}</span>`, a.repeat && `<span>${I.repeat}${repTag(a.repeat)}</span>`].filter(Boolean).slice(0, 2).join('')}${AX.ofItem(a.id).length ? `<button type="button" class="h-clip" data-act="files" data-id="${a.id}" aria-label="Ver anexos (${AX.ofItem(a.id).length})">${I.clip}${AX.ofItem(a.id).length}</button>` : ''}</div>${a.note ? `<p class="h-note">${esc(a.note)}</p>` : ''}</div>
+        <div class="when">${a.time ? `<span>${I.clock}${a.time}</span>` : ''}${a.place ? `<span>${I.pin}${esc(a.place)}</span>` : ''}${AX.ofItem(a.id).length ? `<button type="button" class="h-clip" data-act="files" data-id="${a.id}" aria-label="Ver anexos (${AX.ofItem(a.id).length})">${I.clip}${AX.ofItem(a.id).length}</button>` : ''}</div></div>
       <div class="h-ico">${icoOf(a.type)}</div><div class="h-cnt">${cnt}</div></section>`;
   }
   function clubPos(a) { const pp = petById(a.petId), u = clubUse(ym(a.date), pp), i = u.findIndex(x => x.id === a.id), lim = Number(pp.club.limit) || 0; return i < 0 ? '' : ` ${i + 1}${lim ? '/' + lim : ''} do mês`; }
@@ -356,7 +407,7 @@
         <div class="meta">${a.time ? I.clock.replace('<svg', '<svg class="mi"') + a.time : 'Sem horário'}${a.place ? ' · ' + esc(a.place) : ''}</div>
         ${a.note ? `<div class="note">${esc(a.note)}</div>` : ''}
         <div class="chips">${a.done ? `<span class="chip ok">${I.check.replace('<svg', '<svg style="width:12px;height:12px"')} Concluída</span>` : `<span class="chip ${w[0]}">${w[1]}</span>`}${chips}</div></div>
-      <button class="menu" data-act="open" data-id="${a.id}" aria-label="Opções">${I.dots}</button></article>`;
+      <button class="menu" data-act="open" data-id="${a.id}" aria-label="Opções">${I.dots}</button>${a.done ? `<div class="acts"><button type="button" class="btn soft sm" data-act="again" data-id="${a.id}">${I.repeat} Agendar de novo</button></div>` : ''}</article>`;
   }
 
   /* ---------- Folhas (sheets) ---------- */
@@ -408,14 +459,15 @@
 
   /* Tipos em que o Clubinho já vem ligado numa marcação nova. */
   const CLUB_TYPES = ['Banho'];
-  function form(a) {
-    let pid = a ? a.petId : (allView() ? db.pets[0].id : cur().id);
-    const x = a || { type: 'Banho e tosa', date: today(), time: '10:00', place: '', price: '', note: '', repeat: '', club: false };
+  /* a = editar; preset = marcação nova já preenchida. */
+  function form(a, preset) {
+    let pid = a ? a.petId : preset ? preset.petId : (allView() ? db.pets[0].id : cur().id);
+    const x = a || Object.assign({ type: 'Banho e tosa', date: today(), time: '10:00', place: '', price: '', note: '', repeat: '', club: false }, preset);
     const s = sheet(`<h3>${a ? 'Editar marcação' : 'Nova marcação'}</h3>
       <form id="f" novalidate><div class="types compact" id="types">${typeButtons(x.type)}</div>
       ${db.pets.length > 1 ? `<label class="field"><span>Pet</span><select name="pet">${db.pets.map(q => `<option value="${q.id}" ${q.id === pid ? 'selected' : ''}>${esc(q.name || 'Pet')}</option>`).join('')}</select></label>` : ''}
       <div class="row2"><label class="field"><span>Data</span><input type="date" name="date" value="${x.date}" required></label><label class="field"><span>Hora</span><input type="time" name="time" value="${x.time || ''}"></label></div>
-      <details class="more" ${a && (x.place || x.price || x.repeat || x.taxi || x.note) ? 'open' : ''}><summary>Mais detalhes<small>Local, Clubinho, valor, repetição, Táxi Dog e observações</small><small id="clubSum" class="club-sum"></small></summary>
+      <details class="more" ${(a || preset) && (x.place || x.price || x.repeat || x.taxi || x.note) ? 'open' : ''}><summary>Mais detalhes<small>Local, Clubinho, valor, repetição, Táxi Dog e observações</small><small id="clubSum" class="club-sum"></small></summary>
       <label class="field"><span>Local (opcional)</span><input name="place" value="${esc(x.place)}" placeholder="Ex.: MeuMimo Studio" autocomplete="off"></label>
       <label class="swrow" id="clubF" ${petById(pid).club.active ? '' : 'hidden'}><input type="checkbox" name="club" ${x.club ? 'checked' : ''}><span class="sw-t">${I.crown}<em>Marcação do Clubinho</em></span><i class="sw"></i></label>
       <div class="row2"><label class="field"><span>Valor R$ (opcional)</span><input name="price" inputmode="decimal" value="${esc(x.price)}" placeholder="80"></label><label class="field"><span>Repetir a cada</span><select name="repeat"><option value="">Não repetir</option>${[[7, '7 dias'], [15, '15 dias'], [30, '30 dias'], [45, '45 dias'], [60, '2 meses'], [90, '3 meses'], [180, '6 meses'], [365, '1 ano']].map(([v, l]) => `<option value="${v}" ${String(x.repeat) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
@@ -444,12 +496,34 @@
       save(); close(); render(); toast(a ? 'Marcação atualizada.' : 'Marcação salva!');
     });
   }
+  /* Troca só a data e a hora, com opção de desfazer. */
+  function reschedule(a) {
+    const s = sheet(`<h3>Reagendar</h3><p class="hint">${esc(a.type)} · ${esc(petById(a.petId).name || 'Pet')} · estava em ${fdate(a.date)}${a.time ? ' às ' + a.time : ''}</p>
+      <form id="rf" novalidate><div class="row2"><label class="field"><span>Nova data</span><input type="date" name="date" value="${a.date < today() ? today() : a.date}" required></label><label class="field"><span>Hora</span><input type="time" name="time" value="${a.time || ''}"></label></div>
+      <div class="foot"><button type="button" class="btn soft" data-act="close">Cancelar</button><button class="btn primary">${I.check} Salvar</button></div></form>`);
+    $('#rf', s).addEventListener('submit', e => {
+      e.preventDefault(); const f = e.target.elements;
+      if (!f.date.value) { toast('Escolha a data.'); f.date.focus(); return; }
+      const old = { date: a.date, time: a.time, anchor: a.anchor }, id = a.id;
+      if (a.date !== f.date.value) delete a.anchor;
+      a.date = f.date.value; a.time = f.time.value;
+      save(); close(); render();
+      toast(`Reagendada para ${fdate(a.date)}.`, () => {
+        const it = get(id); if (!it) return;
+        it.date = old.date; it.time = old.time; if (old.anchor) it.anchor = old.anchor; else delete it.anchor;
+        save(); render(); toast('Reagendamento desfeito.');
+      });
+    });
+  }
+  /* Copia os dados de uma marcação concluída. A data fica em hoje, para a pessoa escolher.
+     A repetição não é copiada: ao concluir, a próxima da série já foi criada. */
+  const scheduleAgain = a => form(null, { type: a.type, petId: a.petId, time: a.time || '', place: a.place || '', price: a.price || '', note: a.note || '', club: !!(a.club && petById(a.petId).club.active), taxi: !!a.taxi, taxiPrice: a.taxiPrice || '' });
   function options(a) {
     const row = (act, ic, label, cls = '') => `<button class="orow ${cls}" data-act="${act}" data-id="${a.id}"><span class="oi">${ic}</span><span class="grow">${label}</span>${I.chev}</button>`;
     sheet(`<div class="o-head">${tile(a.type, 1)}<div><h3>${esc(a.type)}</h3><p>${fdate(a.date)}${a.time ? ' às ' + a.time : ''}${a.place ? ' · ' + esc(a.place) : ''}</p></div></div>
       ${petById(a.petId).notes ? `<p class="care"><b>Cuidados com ${esc(petById(a.petId).name || 'o pet')}</b>${esc(petById(a.petId).notes)}</p>` : ''}
       ${a.done ? '' : `<button class="btn primary block lg" data-act="done" data-id="${a.id}">${I.check} Marcar como concluída</button>`}
-      <div class="olist">${a.done ? row('undo', I.repeat, 'Reabrir marcação') : ''}${row('edit', I.edit, 'Editar')}${row('files', I.clip, 'Anexos' + axCount(AX.ofItem(a.id).length))}${row('ics', I.cal, 'Adicionar ao calendário')}${row('del', I.trash, 'Excluir', 'danger')}</div>`);
+      <div class="olist">${a.done ? row('undo', I.repeat, 'Reabrir marcação') : row('resched', I.cal, 'Reagendar')}${row('edit', I.edit, 'Editar')}${row('files', I.clip, 'Anexos' + axCount(AX.ofItem(a.id).length))}${row('ics', I.cal, 'Adicionar ao calendário')}${row('del', I.trash, 'Excluir', 'danger')}</div>`);
   }
   const payRows = () => clubMonths().map(m => { const st = payState(m), u = clubUse(m).length; return `<div class="payrow"><div class="grow"><b>${mlabel(m)}</b><small>${u}${cur().club.limit ? ' de ' + cur().club.limit : ''} usos · <span class="t-${st[0]}">${st[1]}</span></small></div><button class="btn ${st[0] === 'ok' ? 'soft' : 'primary'} sm" data-act="pay" data-id="${m}">${st[0] === 'ok' ? 'Desfazer' : 'Marcar como pago'}</button></div>`; }).join('');
   function clubSheet() {
@@ -602,10 +676,15 @@
   }
   const img = (file, max) => new Promise(res => { const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = im.width * k; c.height = im.height * k; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', .85)); }; im.src = r.result; }; r.readAsDataURL(file); });
   const download = (name, text, type) => { const u = URL.createObjectURL(new Blob([text], { type })), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000); };
+  /* Texto no formato do calendário: barra, vírgula, ponto e vírgula e quebra de linha são escapados. */
+  const icsText = t => String(t).replace(/\\/g, '\\\\').replace(/([,;])/g, '\\$1').replace(/\r\n?|\n/g, '\\n');
+  const icsStamp = d => iso(d).replace(/-/g, '') + 'T' + pad(d.getHours()) + pad(d.getMinutes()) + '00';
   function ics(a) {
-    const d = a.date.replace(/-/g, ''), t = (a.time || '09:00').replace(':', '') + '00';
-    const end = (() => { const [h, m] = (a.time || '09:00').split(':').map(Number); return pad((h + 1) % 24) + pad(m) + '00'; })();
-    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//MeuMimo Pet//PT', 'BEGIN:VEVENT', `UID:${a.id}@meupet`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`, `DTSTART:${d}T${t}`, `DTEND:${d}T${end}`, `SUMMARY:${a.type} — ${petById(a.petId).name}`, a.place ? `LOCATION:${a.place}` : '', (a.note || a.taxi) ? `DESCRIPTION:${((a.taxi ? 'Táxi Dog solicitado. ' : '') + (a.note || '')).replace(/\n/g, ' ')}` : '', 'BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', 'DESCRIPTION:Lembrete', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].filter(Boolean);
+    const [h, m] = (a.time || '09:00').split(':').map(Number), start = parse(a.date), end = parse(a.date);
+    // O fim é uma hora depois; às 23h, cai no dia seguinte.
+    start.setHours(h, m); end.setHours(h + 1, m);
+    const desc = (a.taxi ? 'Táxi Dog solicitado. ' : '') + (a.note || '');
+    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//MeuMimo Pet//PT', 'BEGIN:VEVENT', `UID:${a.id}@meupet`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`, `DTSTART:${icsStamp(start)}`, `DTEND:${icsStamp(end)}`, `SUMMARY:${icsText(`${a.type} — ${petById(a.petId).name}`)}`, a.place ? `LOCATION:${icsText(a.place)}` : '', desc ? `DESCRIPTION:${icsText(desc)}` : '', 'BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', 'DESCRIPTION:Lembrete', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].filter(Boolean);
     download(`${a.type.replace(/\W+/g, '-')}-${a.date}.ics`, L.join('\r\n'), 'text/calendar');
   }
 
@@ -619,7 +698,7 @@
     petlist: petList, choose: id => { close(); ACT.pick(id); },
     settings: settingsSheet, addpet: () => petSheet(null), editpet: id => petSheet(id),
     nav: v => { view = v; render(); window.scrollTo({ top: 0 }); },
-    pick: id => { query = ''; db.active = id; tab = 'prox'; save(); render(); window.scrollTo({ top: 0 }); },
+    pick: id => { query = ''; todayOpen = false; db.active = id; tab = 'prox'; save(); render(); window.scrollTo({ top: 0 }); },
     rmpet: () => { if (!rmArm) { rmArm = true; collect(); petSheet(); return; } const id = editingId, snapshot = JSON.stringify(db); db.pets = db.pets.filter(q => q.id !== id); db.items = db.items.filter(a => a.petId !== id); db = migrate(db); save(); close(); render();
       const timer = setTimeout(() => { if (!db.pets.some(q => q.id === id)) AX.removePet(id).catch(() => { }); }, 7500);
       toast('Pet removido.', () => {
@@ -628,6 +707,14 @@
       });
     },
     new: () => form(), club: clubSheet, alerts: alertList,
+    resched: id => { const a = get(id); if (a) reschedule(a); },
+    again: id => { const a = get(id); if (a) scheduleAgain(a); },
+    // Abre e fecha sem redesenhar a tela, para o destaque e a lista não piscarem.
+    today: () => {
+      todayOpen = !todayOpen; const h = $('.today-head'); h.setAttribute('aria-expanded', todayOpen); $('#todayBody').hidden = !todayOpen;
+      h.classList.toggle('has-late', !todayOpen && !!$('.pend-late', h));
+    },
+    todaymeds: id => { if (!id) return medPetList(); if (allView()) { db.active = id; save(); render(); } ACT.meds(); },
     pay: m => {
       const cl = cur().club, pd = cl.paid, pv = cl.paidValue || (cl.paidValue = {});
       if (pd[m]) { delete pd[m]; delete pv[m]; } else { pd[m] = today(); pv[m] = cl.price; }
