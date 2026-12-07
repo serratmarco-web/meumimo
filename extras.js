@@ -175,30 +175,148 @@ window.MMExtras = function (c) {
   }
 
   /* ---------- Ficha para o veterinário (PDF gerado no aparelho, funciona offline) ---------- */
-  function pdf(blocks) {
-    const W = 595, H = 842, M = 48, ctx = document.createElement('canvas').getContext('2d'), pages = [[]]; let y = H - M;
-    const clean = t => String(t).replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/…/g, '...').replace(/[^\x20-\x7e\xa0-\xff\n]/gu, '?');
-    blocks.forEach(([style, text]) => {
-      const size = { h1: 18, h2: 13, p: 10.5 }[style], bold = style !== 'p'; ctx.font = `${bold ? 'bold ' : ''}${size}px Helvetica, Arial, sans-serif`;
-      const max = (W - 2 * M) * .96, lines = [];
-      clean(text).split('\n').forEach(par => {
+  /* Desenha a página direto em comandos PDF: faixa de título, grade de dados, quadro de cuidados,
+     tabelas, gráfico de peso, espaço para anotações e rodapé com "Página X de Y". Só fontes padrão (Helvetica). */
+  function pdf(p) {
+    const W = 595, H = 842, M = 40, CW = W - 2 * M, LIM = H - 74, ctx = document.createElement('canvas').getContext('2d');
+    const INK = '#25322B', MUTED = '#6B786F', GREEN = '#3B7255', DEEP = '#244C3C', LINE = '#E1E8E2', RED = '#A93434';
+    const clean = t => String(t == null ? '' : t).replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/…/g, '...').replace(/[^\x20-\x7e\xa0-\xff\n]/gu, '?');
+    const rgb = h => [1, 3, 5].map(i => (parseInt(h.slice(i, i + 2), 16) / 255).toFixed(3)).join(' ');
+    const pages = [[]]; let pi = 0, y = M;
+    const ops = () => pages[pi], fy = v => (H - v).toFixed(1), n1 = v => v.toFixed(1);
+    const newPage = () => { pages.push([]); pi = pages.length - 1; y = M; };
+    const need = h => { if (y + h > LIM) newPage(); };
+    // A medida usa a fonte do navegador; 2% de folga cobre pequenas diferenças para a Helvetica do PDF.
+    const wid = (t, size, bold) => { ctx.font = `${bold ? 'bold ' : ''}${size}px Helvetica, Arial, sans-serif`; return ctx.measureText(t).width * 1.02; };
+    const rect = (x, top, w, h, color) => ops().push(`${rgb(color)} rg ${n1(x)} ${fy(top + h)} ${n1(w)} ${n1(h)} re f`);
+    const hline = (x1, x2, top, color, lw = .6) => ops().push(`${rgb(color)} RG ${lw} w ${n1(x1)} ${fy(top)} m ${n1(x2)} ${fy(top)} l S`);
+    const txt = (x, base, t, size, bold, color = INK) => ops().push(`BT /${bold ? 'F2' : 'F1'} ${size} Tf ${rgb(color)} rg ${n1(x)} ${fy(base)} Td (${clean(t).replace(/[\\()]/g, '\\$&')}) Tj ET`);
+    const dot = (cx, cy, r, color) => { const k = r * .5523, X = n1(cx), Y = v => fy(v); ops().push(`${rgb(color)} rg ${n1(cx + r)} ${Y(cy)} m ${n1(cx + r)} ${Y(cy - k)} ${n1(cx + k)} ${Y(cy - r)} ${X} ${Y(cy - r)} c ${n1(cx - k)} ${Y(cy - r)} ${n1(cx - r)} ${Y(cy - k)} ${n1(cx - r)} ${Y(cy)} c ${n1(cx - r)} ${Y(cy + k)} ${n1(cx - k)} ${Y(cy + r)} ${X} ${Y(cy + r)} c ${n1(cx + k)} ${Y(cy + r)} ${n1(cx + r)} ${Y(cy + k)} ${n1(cx + r)} ${Y(cy)} c f`); };
+    const wrap = (t, max, size, bold) => {
+      const out = [];
+      clean(t).split('\n').forEach(par => {
         let line = '';
         par.split(' ').forEach(word => {
-          if (line && ctx.measureText(line + ' ' + word).width > max) { lines.push(line); line = ''; }
+          if (line && wid(line + ' ' + word, size, bold) > max) { out.push(line); line = ''; }
           line = line ? line + ' ' + word : word;
-          while (ctx.measureText(line).width > max) { let n = line.length - 1; while (n > 1 && ctx.measureText(line.slice(0, n)).width > max) n--; lines.push(line.slice(0, n)); line = line.slice(n); }
+          while (wid(line, size, bold) > max) { let n = line.length - 1; while (n > 1 && wid(line.slice(0, n), size, bold) > max) n--; out.push(line.slice(0, n)); line = line.slice(n); }
         });
-        lines.push(line);
+        out.push(line);
       });
-      if (style === 'h2') { y -= 10; if (y < M + 60) { pages.push([]); y = H - M; } }
-      lines.forEach(line => {
-        y -= size * 1.45; if (y < M) { pages.push([]); y = H - M - size * 1.45; }
-        pages[pages.length - 1].push(`BT /${bold ? 'F2' : 'F1'} ${size} Tf ${M} ${y.toFixed(1)} Td (${line.replace(/[\\()]/g, '\\$&')}) Tj ET`);
+      return out;
+    };
+    const fit = (t, max, size, bold) => { t = clean(t); if (wid(t, size, bold) <= max) return t; while (t.length > 1 && wid(t + '...', size, bold) > max) t = t.slice(0, -1); return t + '...'; };
+
+    /* Faixa de título (só na primeira página) */
+    rect(0, 0, W, 80, DEEP);
+    txt(M, 28, 'FICHA PARA O VETERINÁRIO', 8.5, true, '#A9CDB5');
+    const gen = 'Gerada em ' + fshort(today()), sub = [p.species, p.breed].filter(Boolean).join(' · ');
+    txt(W - M - wid(gen, 9.5), 28, gen, 9.5, false, '#CFE6D8');
+    let ns = 26; while (ns > 15 && wid(p.name || 'Pet', ns, true) > CW * .62) ns--;
+    txt(M, 62, fit(p.name || 'Pet', CW * .62, ns, true), ns, true, '#FFFFFF');
+    if (sub) { const s = fit(sub, CW * .34, 11, false); txt(W - M - wid(s, 11), 62, s, 11, false, '#FFFFFF'); }
+    y = 80 + 14;
+
+    const section = (title, keep = 40) => { need(30 + keep); y += 6; txt(M, y + 10, title.toUpperCase(), 9.5, true, GREEN); hline(M, W - M, y + 16, '#A9CDB5', .8); y += 24; };
+    const none = t => { txt(M, y + 10, t, 10, false, MUTED); y += 22; };
+    /* Quadro com fundo e barra lateral; parte em várias páginas se for longo. */
+    const box = (lines, bg, bar, size = 10.5) => {
+      const lh = size * 1.42; let i = 0;
+      while (i < lines.length) {
+        let avail = Math.floor((LIM - y - 14) / lh);
+        if (avail < 2) { newPage(); avail = Math.floor((LIM - y - 14) / lh); }
+        const part = lines.slice(i, i + avail), h = part.length * lh + 14;
+        rect(M, y, CW, h, bg); rect(M, y, 3, h, bar);
+        part.forEach((l, k) => txt(M + 14, y + 7 + lh * (k + .76), l, size, false));
+        y += h; i += part.length;
+      }
+      y += 4;
+    };
+    /* Tabela com cabeçalho repetido nas páginas seguintes. Célula: texto, ou lista de { t, b, c }. */
+    const table = (cols, rows) => {
+      const xs = []; let acc = M; cols.forEach(c => { xs.push(acc); acc += c[1] * CW; });
+      const size = 9.5, lh = 12.6, pad = 7;
+      const cellLines = (cell, i) => (Array.isArray(cell) ? cell : [cell]).flatMap(part => { const o = typeof part === 'object' ? part : { t: part }; return wrap(o.t || '', cols[i][1] * CW - 2 * pad, size, o.b).map(l => ({ t: l, b: o.b, c: o.c || INK })); });
+      const head = () => { rect(M, y, CW, 20, '#E6F1E9'); cols.forEach((c, i) => txt(xs[i] + pad, y + 13.5, c[0], 8.5, true, DEEP)); y += 20; };
+      need(20 + 34); head();
+      rows.forEach(r => {
+        const cells = r.map(cellLines), h = Math.max(1, ...cells.map(c => c.length)) * lh + 10;
+        if (y + h > LIM) { newPage(); head(); }
+        cells.forEach((lines, i) => lines.forEach((l, k) => txt(xs[i] + pad, y + 5 + lh * (k + .8), l.t, size, l.b, l.c)));
+        y += h; hline(M, W - M, y, LINE);
       });
+      y += 6;
+    };
+
+    /* Dados */
+    section('Dados do pet', 44);
+    const facts = [['Tipo', p.species], ['Raça', p.breed], ['Idade', p.age], ['Sexo', p.sex], ['Porte', p.size], ['Peso', p.weight && p.weight + ' kg'], ['Cor / pelagem', p.color], ['Castrado(a)', p.neutered ? 'Sim' : 'Não informado']].filter(x => x[1]);
+    if (!facts.length) none('Sem dados.');
+    for (let i = 0; i < facts.length; i += 4) {
+      const row = facts.slice(i, i + 4), cw = CW / 4, vals = row.map(f => wrap(f[1], cw - 10, 11, true)), h = 16 + Math.max(...vals.map(v => v.length)) * 14 + 6;
+      need(h);
+      row.forEach((f, k) => { txt(M + cw * k, y + 9, f[0], 8.5, false, MUTED); vals[k].forEach((l, j) => txt(M + cw * k, y + 24 + 14 * j, l, 11, true)); });
+      y += h;
+    }
+    /* Cuidados e observações */
+    section('Observações e cuidados', 50);
+    if (p.notes) box(wrap(p.notes, CW - 28, 10.5), '#FDF3E1', '#E9A23B'); else none('Nenhuma.');
+    /* Vacinas */
+    section('Vacinas', 54);
+    const vacs = p.vaccines.slice().sort((a, b) => b.date.localeCompare(a.date));
+    if (!vacs.length) none('Nenhuma registrada.');
+    else table([['Vacina', .26], ['Aplicada em', .15], ['Reforço', .2], ['Clínica / lote / obs.', .39]], vacs.map(v => [
+      { t: v.name, b: true }, fshort(v.date),
+      v.next ? (v.next < today() ? [{ t: fshort(v.next) }, { t: 'Atrasado', b: true, c: RED }] : fshort(v.next)) : { t: '-', c: MUTED },
+      [v.vet, v.lot && 'Lote ' + v.lot, v.note].filter(Boolean).join('\n') || { t: '-', c: MUTED }]));
+    /* Medicamentos */
+    section('Medicamentos (atuais e futuros)', 54);
+    const meds = p.meds.filter(m => !m.end || m.end >= today());
+    if (!meds.length) none('Nenhum registrado.');
+    else table([['Medicamento', .27], ['Dose', .18], ['Horários', .15], ['Frequência', .18], ['Período', .22]], meds.map(m => [
+      [{ t: m.name, b: true }].concat(m.note ? [{ t: m.note, c: MUTED }] : []), m.dose || { t: '-', c: MUTED }, m.times.join(', ') || { t: '-', c: MUTED }, freqLabel(m.every),
+      'Desde ' + fshort(m.start) + '\n' + (m.end ? 'até ' + fshort(m.end) : 'uso contínuo')]));
+    /* Peso */
+    section('Peso', 110);
+    const ws = wSorted(p).slice(-12);
+    if (!ws.length) none('Sem histórico.');
+    else {
+      if (ws.length > 1) {
+        const h = 78; need(h + 22); const top = y + 2, left = M + 40, w = CW - 52, t = ws.map(r => Date.parse(r.date)), v = ws.map(r => r.kg), min = Math.min(...v), max = Math.max(...v), span = max - min;
+        rect(M, top, CW, h, '#F1F7F2');
+        const px = i => left + (t[i] - t[0]) / ((t[t.length - 1] - t[0]) || 1) * w, py = i => top + 12 + (span ? (1 - (v[i] - min) / span) * (h - 24) : (h - 24) / 2);
+        [[max, top + 12], [min, top + h - 12]].forEach(([val, ty]) => { if (span) { hline(left - 4, M + CW - 8, ty, '#D5E2D8', .5); txt(M + 6, ty + 3, kgText(val), 8, false, MUTED); } });
+        if (!span) txt(M + 6, top + h / 2 + 3, kgText(max), 8, false, MUTED);
+        ops().push(`${rgb(GREEN)} RG 1.5 w ${v.map((_, i) => `${n1(px(i))} ${fy(py(i))} ${i ? 'l' : 'm'}`).join(' ')} S`);
+        v.forEach((_, i) => dot(px(i), py(i), 2.6, GREEN));
+        const a = fshort(ws[0].date), b = fshort(ws[ws.length - 1].date);
+        txt(left - 4, top + h + 11, a, 8.5, false, MUTED); txt(M + CW - 8 - wid(b, 8.5), top + h + 11, b, 8.5, false, MUTED);
+        y = top + h + 20;
+      }
+      const last = wSorted(p).slice(-8).reverse(), all = wSorted(p);
+      table([['Data', .3], ['Peso', .3], ['Variação', .4]], last.map(r => {
+        const i = all.indexOf(r), d = i > 0 ? Math.round((r.kg - all[i - 1].kg) * 1000) / 1000 : null;
+        return [fshort(r.date), { t: kgText(r.kg), b: true }, d === null ? { t: '-', c: MUTED } : d === 0 ? 'igual' : { t: (d > 0 ? '+' : '-') + kgText(Math.abs(d)).replace(' kg', '') + ' kg', c: INK }];
+      }));
+    }
+    /* Espaço para o veterinário */
+    section('Anotações do veterinário', 130);
+    txt(M, y + 8, 'Data da consulta: ____ / ____ / ________', 10, false, MUTED); txt(M + CW / 2 + 20, y + 8, 'Peso na consulta: ________ kg', 10, false, MUTED); y += 22;
+    for (let i = 0; i < 6; i++) { y += 24; hline(M, W - M, y, '#C9D6CD', .6); }
+    y += 6;
+
+    /* Rodapé e cabeçalho corrente, com o total de páginas já conhecido */
+    pages.forEach((_, i) => {
+      pi = i;
+      hline(M, W - M, H - 38, LINE);
+      txt(M, H - 24, 'MeuMimo Pet · Dados informados pelo tutor. Não substitui a carteirinha de vacinação assinada.', 7.5, false, MUTED);
+      const pg = `Página ${i + 1} de ${pages.length}`; txt(W - M - wid(pg, 8), H - 24, pg, 8, false, MUTED);
+      if (i) txt(M, 24, `Ficha do pet - ${p.name || 'Pet'}`, 8.5, false, MUTED);
     });
+
     const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '', ...['Helvetica', 'Helvetica-Bold'].map(f => `<< /Type /Font /Subtype /Type1 /BaseFont /${f} /Encoding /WinAnsiEncoding >>`)], kids = [];
-    pages.forEach(ops => {
-      const body = ops.join('\n'), n = objs.length + 1; kids.push(`${n} 0 R`);
+    pages.forEach(list => {
+      const body = list.join('\n'), n = objs.length + 1; kids.push(`${n} 0 R`);
       objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${n + 1} 0 R >>`, `<< /Length ${body.length} >>\nstream\n${body}\nendstream`);
     });
     objs[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`;
@@ -207,18 +325,8 @@ window.MMExtras = function (c) {
     out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${off.map(n => String(n).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
     return new Blob([Uint8Array.from(out, ch => ch.charCodeAt(0))], { type: 'application/pdf' });
   }
-  function blocksOf(p) {
-    const B = [['h1', `Ficha do pet - ${p.name || 'Pet'}`], ['p', 'Gerada em ' + fshort(today()) + ' pelo MeuMimo Pet, com dados informados pelo tutor. Não substitui a carteirinha assinada.']];
-    const sec = (title, lines, empty) => { B.push(['h2', title]); (lines.length ? lines : [empty]).forEach(t => B.push(['p', t])); };
-    sec('Dados', [['Tipo', p.species], ['Raça', p.breed], ['Idade', p.age], ['Sexo', p.sex], ['Porte', p.size], ['Peso', p.weight && p.weight + ' kg'], ['Cor / pelagem', p.color], ['Castrado(a)', p.neutered ? 'Sim' : 'Não informado']].filter(x => x[1]).map(x => `${x[0]}: ${x[1]}`), 'Sem dados.');
-    sec('Observações', p.notes ? [p.notes] : [], 'Nenhuma.');
-    sec('Vacinas', p.vaccines.slice().sort((a, b) => b.date.localeCompare(a.date)).map(v => [v.name, 'aplicada em ' + fshort(v.date), v.next && 'reforço em ' + fshort(v.next), v.vet, v.lot && 'lote ' + v.lot, v.note].filter(Boolean).join(' | ')), 'Nenhuma registrada.');
-    sec('Medicamentos (atuais e futuros)', p.meds.filter(m => !m.end || m.end >= today()).map(m => [m.name, m.dose, m.times.join(', '), freqLabel(m.every), 'início ' + fshort(m.start), m.end ? 'fim ' + fshort(m.end) : 'uso contínuo', m.note].filter(Boolean).join(' | ')), 'Nenhum registrado.');
-    sec('Peso (últimos registros)', wSorted(p).reverse().slice(0, 8).map(w => `${fshort(w.date)}: ${kgText(w.kg)}`), 'Sem histórico.');
-    return B;
-  }
   function vetCard() {
-    const p = c.pet(), name = `ficha-${nz(p.name || 'pet').replace(/\W+/g, '-')}.pdf`, blob = pdf(blocksOf(p));
+    const p = c.pet(), name = `ficha-${nz(p.name || 'pet').replace(/\W+/g, '-')}.pdf`, blob = pdf(p);
     const file = new File([blob], name, { type: 'application/pdf' }), canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
     const s = c.sheet(`<h3>Ficha para o veterinário</h3><p class="hint">${esc(p.name || 'Pet')}</p><p class="xnote">PDF com os dados do pet, observações, vacinas, medicamentos atuais e futuros e os últimos pesos. Confira as observações antes de enviar.</p>
       <div class="actions">${canShare ? `<button type="button" class="btn primary" data-x="share">${I.up} Compartilhar PDF</button>` : ''}<button type="button" class="btn soft" data-x="down">${I.down} Baixar PDF</button></div>${back()}`);

@@ -44,6 +44,6 @@ Ao mudar arquivos, aumente a versão em `sw.js` (`const V = 'meupet-v2'`) para o
 - **Repetição:** 2, 3, 6 meses e 1 ano seguem o calendário; as demais contam dias.
 - **Remédios:** exporte os lembretes para o calendário. Alterar no app não muda o que já foi salvo lá.
 - **Peso:** um registro por dia, com gráfico. Mudar o peso no perfil cria o registro do dia.
-- **Ficha vet:** PDF gerado no próprio aparelho.
+- **Ficha vet:** PDF gerado no próprio aparelho, com dados do pet, observações, vacinas e medicamentos em tabelas, gráfico de peso, espaço para anotações do veterinário e rodapé com número de página.
 - **Contatos:** ligar ou abrir o WhatsApp (sem "+", números com DDD recebem o 55).
 - Cada aparelho/navegador tem seus próprios dados.
