@@ -84,6 +84,8 @@
   const ym = s => s.slice(0, 7), mlabel = m => MOF[Number(m.slice(5)) - 1] + ' de ' + m.slice(0, 4), fshort = s => s.slice(8) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4);
   const money = v => 'R$ ' + String(v).replace('.', ',');
   const clubUse = (m, p = cur()) => db.items.filter(a => a.petId === p.id && a.club && ym(a.date) === m).sort((a, b) => key(a).localeCompare(key(b)));
+  /* Usos reais (concluídos) e agendados do mês: só os concluídos entram em "X de N". */
+  const clubDone = (m, p = cur()) => clubUse(m, p).filter(a => a.done);
   const dueOf = (m, p = cur()) => { const dd = p.club.since ? Number(p.club.since.slice(8)) : 1, last = new Date(Number(m.slice(0, 4)), Number(m.slice(5)), 0).getDate(); return m + '-' + pad(Math.min(dd, last)); };
   function payState(m, p = cur()) {
     const c = p.club;
@@ -236,8 +238,9 @@
   const clubShown = () => !allView() && cur().club.active;
   function clubRow() {
     if (!clubShown()) return '';
-    const p = cur(), lim = Number(p.club.limit) || 0, n = clubUse(ym(today()), p).length, [tone, status] = clubStatus(p);
-    return miniRow('data-act="club"', I.crown, `${esc(p.club.plan || 'Clubinho')} · ${n}${lim ? ' de ' + lim : ''} ${(lim || n) === 1 ? 'uso' : 'usos'} no mês`, `<span class="t-${tone}">${status}</span>`, 'm-club');
+    const p = cur(), lim = Number(p.club.limit) || 0, m = ym(today()), n = clubDone(m, p).length, plan = clubUse(m, p).length - n, [tone, status] = clubStatus(p);
+    const sub = (plan ? `+${plan}\u00a0${plan === 1 ? 'agendada' : 'agendadas'} · ` : '') + `<span class="t-${tone}">${status}</span>`;
+    return miniRow('data-act="club"', I.crown, `${esc(p.club.plan || 'Clubinho')} · ${n}${lim ? ' de ' + lim : ''} ${(lim || n) === 1 ? 'uso' : 'usos'}`, sub, 'm-club');
   }
   /* Mensalidades que pedem atenção, em todos os meses listados: um item só por pet. */
   const clubLate = p => p.club.active && p.club.since ? clubMonths(p).filter(m => payState(m, p)[0] === 'late').reverse() : [];
@@ -294,11 +297,12 @@
   function clubCard() {
     const c = cur().club;
     if (!c.active) return `<button class="club off" data-act="club"><span class="cr">${I.crown}</span><span class="grow"><b>Clubinho</b><small>Seu pet é assinante? Toque para configurar.</small></span>${I.plus}</button>`;
-    const m = ym(today()), use = clubUse(m), lim = Number(c.limit) || 0;
+    const m = ym(today()), use = clubUse(m), done = use.filter(a => a.done).length, plan = use.length - done, lim = Number(c.limit) || 0;
+    const notes = [plan ? `+${plan} ${plan === 1 ? 'agendada' : 'agendadas'}` : '', lim && use.length > lim ? `${use.length - lim} acima do plano` : ''].filter(Boolean).join(' · ');
     const [tone, status] = clubStatus(cur());
     const month = mlabel(m).split(' ')[0].toLowerCase();
     return `<button class="club" data-act="club"><span class="club-top"><span class="cr">${I.crown}</span><span class="grow"><b>${esc(c.plan || 'Clubinho')}</b><span class="club-st t-${tone}">${status}</span></span></span>
-      <span class="club-mid"><span>Usos em ${month}</span><b>${use.length}${lim ? ' de ' + lim : ''}</b></span>${lim && lim <= 12 ? `<span class="dots" aria-hidden="true">${Array.from({ length: Math.max(lim, use.length) }, (_, k) => `<i class="${k < use.length ? 'on' : ''} ${k >= lim ? 'over' : ''}"></i>`).join('')}</span>` : lim ? `<span class="bar"><i style="width:${Math.min(100, use.length / lim * 100)}%"></i></span>` : ''}${lim && use.length > lim ? `<small class="rest">${use.length - lim} acima do plano</small>` : ''}
+      <span class="club-mid"><span>Usos em ${month}</span><b>${done}${lim ? ' de ' + lim : ''}</b></span>${lim && lim <= 12 ? `<span class="dots" aria-hidden="true">${Array.from({ length: Math.max(lim, use.length) }, (_, k) => `<i class="${k < done ? 'on' : k < use.length ? 'sch' : ''} ${k >= lim ? 'over' : ''}"></i>`).join('')}</span>` : lim ? `<span class="bar"><i style="width:${Math.min(100, done / lim * 100)}%"></i></span>` : ''}${notes ? `<small class="rest">${notes}</small>` : ''}
       <span class="club-go">${c.since ? 'Ver pagamentos' : 'Configurar plano'}</span></button>`;
   }
   /* ---------- Carteirinha de vacinação ---------- */
@@ -397,7 +401,8 @@
         <div class="when">${a.time ? `<span>${I.clock}${a.time}</span>` : ''}${a.place ? `<span>${I.pin}${esc(a.place)}</span>` : ''}${AX.ofItem(a.id).length ? `<button type="button" class="h-clip" data-act="files" data-id="${a.id}" aria-label="Ver anexos (${AX.ofItem(a.id).length})">${I.clip}${AX.ofItem(a.id).length}</button>` : ''}</div></div>
       <div class="h-ico">${icoOf(a.type)}</div><div class="h-cnt">${cnt}</div></section>`;
   }
-  function clubPos(a) { const pp = petById(a.petId), u = clubUse(ym(a.date), pp), i = u.findIndex(x => x.id === a.id), lim = Number(pp.club.limit) || 0; return i < 0 ? '' : ` ${i + 1}${lim ? '/' + lim : ''} do mês`; }
+  /* Só as concluídas recebem número; a agendada mostra apenas "Clubinho". */
+  function clubPos(a) { if (!a.done) return ''; const pp = petById(a.petId), u = clubDone(ym(a.date), pp), i = u.findIndex(x => x.id === a.id), lim = Number(pp.club.limit) || 0; return i < 0 ? '' : ` ${i + 1}${lim ? '/' + lim : ''} do mês`; }
   function card(a, i) {
     const w = when(a), d = parse(a.date), tone = a.done ? 'done' : w ? (w[0] || 'soon') : '';
     const chips = [allView() ? `<span class="chip pet-chip">${I.paw} ${esc(petById(a.petId).name)}</span>` : '', a.taxi ? `<span class="chip taxi-chip">${I.truck} Táxi Dog${a.taxiPrice ? ' · ' + money(a.taxiPrice) : ''}</span>` : '', a.club ? `<span class="chip club-chip">${I.crown} Clubinho${clubPos(a)}</span>` : '', a.repeat ? `<span class="chip">${I.repeat.replace('<svg', '<svg style="width:12px;height:12px"')} ${repTag(a.repeat)}</span>` : '', a.price ? `<span class="chip">${money(a.price)}</span>` : '', AX.ofItem(a.id).length ? `<button type="button" class="chip ax-chip" data-act="files" data-id="${a.id}" aria-label="Ver anexos (${AX.ofItem(a.id).length})">${I.clip} ${AX.ofItem(a.id).length}</button>` : ''].join('');
@@ -525,7 +530,7 @@
       ${a.done ? '' : `<button class="btn primary block lg" data-act="done" data-id="${a.id}">${I.check} Marcar como concluída</button>`}
       <div class="olist">${a.done ? row('undo', I.repeat, 'Reabrir marcação') : row('resched', I.cal, 'Reagendar')}${row('edit', I.edit, 'Editar')}${row('files', I.clip, 'Anexos' + axCount(AX.ofItem(a.id).length))}${row('ics', I.cal, 'Adicionar ao calendário')}${row('del', I.trash, 'Excluir', 'danger')}</div>`);
   }
-  const payRows = () => clubMonths().map(m => { const st = payState(m), u = clubUse(m).length; return `<div class="payrow"><div class="grow"><b>${mlabel(m)}</b><small>${u}${cur().club.limit ? ' de ' + cur().club.limit : ''} usos · <span class="t-${st[0]}">${st[1]}</span></small></div><button class="btn ${st[0] === 'ok' ? 'soft' : 'primary'} sm" data-act="pay" data-id="${m}">${st[0] === 'ok' ? 'Desfazer' : 'Marcar como pago'}</button></div>`; }).join('');
+  const payRows = () => clubMonths().map(m => { const st = payState(m), u = clubDone(m).length; return `<div class="payrow"><div class="grow"><b>${mlabel(m)}</b><small>${u}${cur().club.limit ? ' de ' + cur().club.limit : ''} usos · <span class="t-${st[0]}">${st[1]}</span></small></div><button class="btn ${st[0] === 'ok' ? 'soft' : 'primary'} sm" data-act="pay" data-id="${m}">${st[0] === 'ok' ? 'Desfazer' : 'Marcar como pago'}</button></div>`; }).join('');
   function clubSheet() {
     const c = cur().club;
     const pays = c.active && c.since;

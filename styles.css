@@ -458,3 +458,8 @@ body { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 [data-theme="dark"] .mini-btn { background: #181818; color: #cfe6d8; }
 [data-theme="dark"] .mini-btn.main { background: #26382f; color: #9bd6b3; box-shadow: inset 0 0 0 1px #35503f; }
 #app .mini-btn svg { width: 20px; height: 20px; }
+
+/* v34: Clubinho separa usos concluídos de agendados. */
+.dots i.sch { background: transparent; box-shadow: inset 0 0 0 1.5px var(--g600); }
+.dots i.sch.over { box-shadow: inset 0 0 0 1.5px var(--bad); }
+.m-club small { white-space: normal; }

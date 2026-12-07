@@ -28,7 +28,7 @@ Ao mudar arquivos, aumente a versão em `sw.js` (`const V = 'meupet-v2'`) para o
 - As observações do pet aparecem em Saúde, no perfil e nos detalhes de cada marcação.
 
 ## Dados
-- Clubinho: toque no card 👑 para informar plano, mensalidade, usos por mês e data da assinatura; marque cada mensalidade como paga.
+- Clubinho: toque no card 👑 para informar plano, mensalidade, usos por mês e data da assinatura; marque cada mensalidade como paga. O "X de N usos" conta só as marcações do Clubinho concluídas no mês; as ainda não concluídas aparecem como "+1 agendada" (barra com contorno) e entram no aviso "acima do plano".
 - Perfil → **Exportar backup** gera um `.json`; **Importar** restaura em outro aparelho.
 - Carteirinha de vacinação (por pet): vacina, aplicação, próximo reforço, clínica, lote e anexos. Avisa reforço atrasado ou nos próximos 30 dias, e entra no backup.
 - Anexos (fotos e PDFs, até 10 MB cada): no cartão **Receitas e documentos** da tela principal (com filtro por tipo) ou em uma marcação (⋮ → **Receitas e anexos**, ou toque no clipe). Ficam no aparelho (IndexedDB), não vão para o GitHub.
